@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+
+	"github.com/shopspring/decimal"
 )
 
 type PaginationParams struct {
@@ -11,16 +13,9 @@ type PaginationParams struct {
 	Limit  int
 }
 
-func ParseIntParam(r *http.Request, key string, defaultValue int) int {
-	value := r.URL.Query().Get(key)
-	if value == "" {
-		return defaultValue
-	}
-	parsed, err := strconv.Atoi(value)
-	if err != nil {
-		return defaultValue
-	}
-	return parsed
+type FilterParams struct {
+	Category      string
+	PriceLessThan *decimal.Decimal
 }
 
 func ParsePaginationParams(r *http.Request) (PaginationParams, error) {
@@ -66,4 +61,27 @@ func ParsePaginationParams(r *http.Request) (PaginationParams, error) {
 		Offset: offset,
 		Limit:  limit,
 	}, nil
+}
+
+func ParseFilterParams(r *http.Request) (FilterParams, error) {
+	filters := FilterParams{}
+
+	category := r.URL.Query().Get("category")
+	if category != "" {
+		filters.Category = category
+	}
+
+	priceLessThanStr := r.URL.Query().Get("price_less_than")
+	if priceLessThanStr != "" {
+		price, err := decimal.NewFromString(priceLessThanStr)
+		if err != nil {
+			return FilterParams{}, fmt.Errorf("price_less_than must be a valid decimal number")
+		}
+		if price.LessThanOrEqual(decimal.Zero) {
+			return FilterParams{}, fmt.Errorf("price_less_than must be greater than 0")
+		}
+		filters.PriceLessThan = &price
+	}
+
+	return filters, nil
 }

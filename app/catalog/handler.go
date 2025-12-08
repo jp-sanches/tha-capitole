@@ -1,48 +1,54 @@
 package catalog
 
 import (
-    "net/http"
+	"net/http"
 
-    "github.com/mytheresa/go-hiring-challenge/app/api"
-    "github.com/mytheresa/go-hiring-challenge/models"
+	"github.com/mytheresa/go-hiring-challenge/app/api"
+	"github.com/mytheresa/go-hiring-challenge/models"
 )
 
 type CatalogHandler struct {
-    service ProductService
+	service ProductService
 }
 
 func NewCatalogHandler(service ProductService) *CatalogHandler {
-    return &CatalogHandler{
-        service: service,
-    }
+	return &CatalogHandler{
+		service: service,
+	}
 }
 
 type ListProductsResponse struct {
-    Products []models.Product `json:"products"`
-    Total    int64            `json:"total"`
-    Offset   int              `json:"offset"`
-    Limit    int              `json:"limit"`
+	Products []models.Product `json:"products"`
+	Total    int64            `json:"total"`
+	Offset   int              `json:"offset"`
+	Limit    int              `json:"limit"`
 }
 
 func (h *CatalogHandler) ListProducts(w http.ResponseWriter, r *http.Request) {
-    pagination, err := api.ParsePaginationParams(r)
-    if err != nil {
-        api.ErrorResponse(w, http.StatusBadRequest, err.Error())
-        return
-    }
+	pagination, err := api.ParsePaginationParams(r)
+	if err != nil {
+		api.ErrorResponse(w, http.StatusBadRequest, err.Error())
+		return
+	}
 
-    products, total, err := h.service.ListProducts(pagination.Offset, pagination.Limit)
-    if err != nil {
-        api.ErrorResponse(w, http.StatusInternalServerError, err.Error())
-        return
-    }
+	filters, err := api.ParseFilterParams(r)
+	if err != nil {
+		api.ErrorResponse(w, http.StatusBadRequest, err.Error())
+		return
+	}
 
-    response := ListProductsResponse{
-        Products: products,
-        Total:    total,
-        Offset:   pagination.Offset,
-        Limit:    pagination.Limit,
-    }
+	products, total, err := h.service.ListProducts(pagination.Offset, pagination.Limit, filters.Category, filters.PriceLessThan)
+	if err != nil {
+		api.ErrorResponse(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 
-    api.OKResponse(w, response)
+	response := ListProductsResponse{
+		Products: products,
+		Total:    total,
+		Offset:   pagination.Offset,
+		Limit:    pagination.Limit,
+	}
+
+	api.OKResponse(w, response)
 }

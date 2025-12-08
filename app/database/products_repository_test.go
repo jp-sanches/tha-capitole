@@ -47,7 +47,7 @@ func TestProductsRepository_ListProducts_PreloadsCategory(t *testing.T) {
 		WithArgs(1, 2).
 		WillReturnRows(variantRows)
 
-	products, err := repo.ListProducts(0, 10)
+	products, err := repo.ListProducts(0, 10, "", nil)
 	if err != nil {
 		t.Fatalf("ListProducts() error = %v", err)
 	}
@@ -111,7 +111,7 @@ func TestProductsRepository_ListProducts_WithPagination(t *testing.T) {
 		WithArgs(3).
 		WillReturnRows(variantRows)
 
-	products, err := repo.ListProducts(2, 5)
+	products, err := repo.ListProducts(2, 5, "", nil)
 	if err != nil {
 		t.Fatalf("ListProducts() error = %v", err)
 	}
@@ -151,7 +151,7 @@ func TestProductsRepository_CountProducts(t *testing.T) {
 	mock.ExpectQuery(`SELECT count\(\*\) FROM "products"`).
 		WillReturnRows(countRows)
 
-	count, err := repo.CountProducts()
+	count, err := repo.CountProducts("", nil)
 	if err != nil {
 		t.Fatalf("CountProducts() error = %v", err)
 	}
