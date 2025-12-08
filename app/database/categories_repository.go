@@ -20,3 +20,15 @@ func (r *CategoriesRepository) ListCategories() ([]models.Category, error) {
 	}
 	return categories, nil
 }
+
+func (r *CategoriesRepository) GetCategoryByCode(code string) (*models.Category, error) {
+	var category models.Category
+	if err := r.db.Where("code = ?", code).First(&category).Error; err != nil {
+		return nil, err
+	}
+	return &category, nil
+}
+
+func (r *CategoriesRepository) CreateCategory(category *models.Category) error {
+	return r.db.Create(category).Error
+}
