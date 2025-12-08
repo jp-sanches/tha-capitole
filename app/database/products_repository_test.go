@@ -164,3 +164,98 @@ func TestProductsRepository_CountProducts(t *testing.T) {
 		t.Errorf("unfulfilled expectations: %v", err)
 	}
 }
+
+func TestProductsRepository_GetProductByCode_Success(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatalf("failed to create mock: %v", err)
+	}
+	defer db.Close()
+
+	gormDB, err := gorm.Open(postgres.New(postgres.Config{
+		Conn: db,
+	}), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("failed to open gorm db: %v", err)
+	}
+
+	repo := NewProductsRepository(gormDB)
+
+	productRows := sqlmock.NewRows([]string{"id", "code", "price", "category_id"}).
+		AddRow(1, "PROD001", decimal.NewFromFloat(100.00), 1)
+
+	categoryRows := sqlmock.NewRows([]string{"id", "code", "name"}).
+		AddRow(1, "CLOTHING", "Clothing")
+
+	variantRows := sqlmock.NewRows([]string{"id", "product_id", "name", "sku", "price"}).
+		AddRow(1, 1, "Small", "PROD001-S", decimal.NewFromFloat(0)).
+		AddRow(2, 1, "Large", "PROD001-L", decimal.NewFromFloat(120.00))
+
+	mock.ExpectQuery(`SELECT \* FROM "products" WHERE code = \$1 ORDER BY "products"\."id" LIMIT \$2`).
+		WithArgs("PROD001", 1).
+		WillReturnRows(productRows)
+
+	mock.ExpectQuery(`SELECT \* FROM "product_categories" WHERE "product_categories"\."id" = \$1`).
+		WithArgs(1).
+		WillReturnRows(categoryRows)
+
+	mock.ExpectQuery(`SELECT \* FROM "product_variants" WHERE "product_variants"\."product_id" = \$1`).
+		WithArgs(1).
+		WillReturnRows(variantRows)
+
+	product, err := repo.GetProductByCode("PROD001")
+	if err != nil {
+		t.Fatalf("GetProductByCode() error = %v", err)
+	}
+
+	if product.Code != "PROD001" {
+		t.Errorf("expected product code 'PROD001', got '%s'", product.Code)
+	}
+
+	if product.Category.Code != "CLOTHING" {
+		t.Errorf("expected category code 'CLOTHING', got '%s'", product.Category.Code)
+	}
+
+	if len(product.Variants) != 2 {
+		t.Errorf("expected 2 variants, got %d", len(product.Variants))
+	}
+
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Errorf("unfulfilled expectations: %v", err)
+	}
+}
+
+func TestProductsRepository_GetProductByCode_NotFound(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatalf("failed to create mock: %v", err)
+	}
+	defer db.Close()
+
+	gormDB, err := gorm.Open(postgres.New(postgres.Config{
+		Conn: db,
+	}), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("failed to open gorm db: %v", err)
+	}
+
+	repo := NewProductsRepository(gormDB)
+
+	mock.ExpectQuery(`SELECT \* FROM "products" WHERE code = \$1 ORDER BY "products"\."id" LIMIT \$2`).
+		WithArgs("INVALID", 1).
+		WillReturnError(gorm.ErrRecordNotFound)
+
+	product, err := repo.GetProductByCode("INVALID")
+
+	if err == nil {
+		t.Error("expected error, got nil")
+	}
+
+	if product != nil {
+		t.Errorf("expected nil product, got %v", product)
+	}
+
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Errorf("unfulfilled expectations: %v", err)
+	}
+}

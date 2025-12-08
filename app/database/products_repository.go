@@ -41,6 +41,14 @@ func (r *ProductsRepository) CountProducts(category string, priceLessThan *decim
 	return count, nil
 }
 
+func (r *ProductsRepository) GetProductByCode(code string) (*models.Product, error) {
+    var product models.Product
+    if err := r.db.Preload("Variants").Preload("Category").Where("code = ?", code).First(&product).Error; err != nil {
+        return nil, err
+    }
+    return &product, nil
+}
+
 func (r *ProductsRepository) applyFilters(query *gorm.DB, category string, priceLessThan *decimal.Decimal) *gorm.DB {
 	if category != "" {
 		query = query.Joins("JOIN product_categories ON products.category_id = product_categories.id").

@@ -7,11 +7,13 @@ import (
 
 type ProductService interface {
 	ListProducts(offset, limit int, category string, priceLessThan *decimal.Decimal) ([]models.Product, int64, error)
+	GetProductByCode(code string) (*models.Product, error)
 }
 
 type ProductRepository interface {
 	ListProducts(offset, limit int, category string, priceLessThan *decimal.Decimal) ([]models.Product, error)
 	CountProducts(category string, priceLessThan *decimal.Decimal) (int64, error)
+	GetProductByCode(code string) (*models.Product, error)
 }
 
 type productService struct {
@@ -36,4 +38,19 @@ func (s *productService) ListProducts(offset, limit int, category string, priceL
 	}
 
 	return products, total, nil
+}
+
+func (s *productService) GetProductByCode(code string) (*models.Product, error) {
+    product, err := s.repo.GetProductByCode(code)
+    if err != nil {
+        return nil, err
+    }
+
+    for i := range product.Variants {
+        if product.Variants[i].Price.IsZero() {
+            product.Variants[i].Price = product.Price
+        }
+    }
+
+    return product, nil
 }
