@@ -1,6 +1,7 @@
-package models
+package database
 
 import (
+	"github.com/mytheresa/go-hiring-challenge/models"
 	"gorm.io/gorm"
 )
 
@@ -14,8 +15,8 @@ func NewProductsRepository(db *gorm.DB) *ProductsRepository {
 	}
 }
 
-func (r *ProductsRepository) ListProducts() ([]Product, error) {
-	var products []Product
+func (r *ProductsRepository) ListProducts() ([]models.Product, error) {
+	var products []models.Product
 	if err := r.db.Preload("Variants").Preload("Category").Find(&products).Error; err != nil {
 		return nil, err
 	}

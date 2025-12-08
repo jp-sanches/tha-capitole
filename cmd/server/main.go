@@ -12,7 +12,6 @@ import (
 	"github.com/joho/godotenv"
 	"github.com/mytheresa/go-hiring-challenge/app/catalog"
 	"github.com/mytheresa/go-hiring-challenge/app/database"
-	"github.com/mytheresa/go-hiring-challenge/models"
 )
 
 func main() {
@@ -35,7 +34,7 @@ func main() {
 	defer close()
 
 	// Initialize handlers
-	prodRepo := models.NewProductsRepository(db)
+	prodRepo := database.NewProductsRepository(db)
 	prodService := catalog.NewProductService(prodRepo)
 	catalogHandler := catalog.NewCatalogHandler(prodService)
 
