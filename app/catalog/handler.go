@@ -52,3 +52,23 @@ func (h *CatalogHandler) ListProducts(w http.ResponseWriter, r *http.Request) {
 
 	api.OKResponse(w, response)
 }
+
+func (h *CatalogHandler) GetProduct(w http.ResponseWriter, r *http.Request) {
+    code := r.PathValue("code")
+    if code == "" {
+        api.ErrorResponse(w, http.StatusBadRequest, "product code is required")
+        return
+    }
+
+    product, err := h.service.GetProductByCode(code)
+    if err != nil {
+        if err.Error() == "record not found" {
+            api.ErrorResponse(w, http.StatusNotFound, "product not found")
+            return
+        }
+        api.ErrorResponse(w, http.StatusInternalServerError, err.Error())
+        return
+    }
+
+    api.OKResponse(w, product)
+}

@@ -272,3 +272,105 @@ func TestProductService_ListProducts_WithPriceFilter(t *testing.T) {
 		t.Errorf("expected total 1, got %d", total)
 	}
 }
+
+func TestProductService_GetProductByCode_Success(t *testing.T) {
+	mockProduct := &models.Product{
+		ID:    1,
+		Code:  "PROD001",
+		Price: decimal.NewFromFloat(100.00),
+		Category: models.Category{
+			ID:   1,
+			Code: "CLOTHING",
+			Name: "Clothing",
+		},
+		Variants: []models.Variant{
+			{
+				ID:        1,
+				ProductID: 1,
+				Name:      "Small",
+				SKU:       "PROD001-S",
+				Price:     decimal.NewFromFloat(0),
+			},
+			{
+				ID:        2,
+				ProductID: 1,
+				Name:      "Large",
+				SKU:       "PROD001-L",
+				Price:     decimal.NewFromFloat(120.00),
+			},
+		},
+	}
+
+	mockRepo := &MockProductRepository{
+		GetProductByCodeFunc: func(code string) (*models.Product, error) {
+			if code != "PROD001" {
+				t.Errorf("expected code 'PROD001', got '%s'", code)
+			}
+			return mockProduct, nil
+		},
+	}
+
+	service := NewProductService(mockRepo)
+
+	product, err := service.GetProductByCode("PROD001")
+
+	if err != nil {
+		t.Errorf("expected no error, got %v", err)
+	}
+
+	if product.Code != "PROD001" {
+		t.Errorf("expected product code 'PROD001', got '%s'", product.Code)
+	}
+
+	if !product.Variants[0].Price.Equal(decimal.NewFromFloat(100.00)) {
+		t.Errorf("expected variant 0 price to inherit product price 100.00, got %s", product.Variants[0].Price.String())
+	}
+
+	if !product.Variants[1].Price.Equal(decimal.NewFromFloat(120.00)) {
+		t.Errorf("expected variant 1 price to remain 120.00, got %s", product.Variants[1].Price.String())
+	}
+}
+
+func TestProductService_GetProductByCode_NotFound(t *testing.T) {
+	mockRepo := &MockProductRepository{
+		GetProductByCodeFunc: func(code string) (*models.Product, error) {
+			return nil, errors.New("record not found")
+		},
+	}
+
+	service := NewProductService(mockRepo)
+
+	product, err := service.GetProductByCode("INVALID")
+
+	if err == nil {
+		t.Error("expected error, got nil")
+	}
+
+	if product != nil {
+		t.Errorf("expected nil product, got %v", product)
+	}
+}
+
+func TestProductService_GetProductByCode_RepositoryError(t *testing.T) {
+	mockRepo := &MockProductRepository{
+		GetProductByCodeFunc: func(code string) (*models.Product, error) {
+			return nil, errors.New("database error")
+		},
+	}
+
+	service := NewProductService(mockRepo)
+
+	product, err := service.GetProductByCode("PROD001")
+
+	if err == nil {
+		t.Error("expected error, got nil")
+	}
+
+	if err.Error() != "database error" {
+		t.Errorf("expected error 'database error', got '%s'", err.Error())
+	}
+
+	if product != nil {
+		t.Errorf("expected nil product, got %v", product)
+	}
+}

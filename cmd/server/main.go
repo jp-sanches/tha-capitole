@@ -41,6 +41,7 @@ func main() {
 	// Set up routing
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /catalog", catalogHandler.ListProducts)
+	mux.HandleFunc("GET /catalog/{code}", catalogHandler.GetProduct)
 
 	// Set up the HTTP server
 	srv := &http.Server{

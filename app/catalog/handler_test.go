@@ -401,10 +401,8 @@ func TestCatalogHandler_GetProducts_WithPriceLessThanFilter(t *testing.T) {
 
 	handler := NewCatalogHandler(mockService)
 
-	req := httptest.NewRequest(http.MethodGet, "/catalog?price_limit=100.00", nil)
-	w :=
-
-		httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/catalog?price_less_than=100.00", nil)
+	w := httptest.NewRecorder()
 
 	handler.ListProducts(w, req)
 
@@ -453,7 +451,7 @@ func TestCatalogHandler_GetProducts_WithMultipleFilters(t *testing.T) {
 
 	handler := NewCatalogHandler(mockService)
 
-	req := httptest.NewRequest(http.MethodGet, "/catalog?category=CLOTHING&price_limit=100.00", nil)
+	req := httptest.NewRequest(http.MethodGet, "/catalog?category=CLOTHING&price_less_than=100.00", nil)
 	w := httptest.NewRecorder()
 
 	handler.ListProducts(w, req)
@@ -478,9 +476,9 @@ func TestCatalogHandler_GetProducts_InvalidPriceFilter(t *testing.T) {
 		priceValue    string
 		expectedError string
 	}{
-		{"price non-numeric", "abc", "price_limit must be a valid decimal number"},
-		{"price zero", "0", "price_limit must be greater than 0"},
-		{"price negative", "-10", "price_limit must be greater than 0"},
+		{"price non-numeric", "abc", "price_less_than must be a valid decimal number"},
+		{"price zero", "0", "price_less_than must be greater than 0"},
+		{"price negative", "-10", "price_less_than must be greater than 0"},
 	}
 
 	for _, tt := range tests {
@@ -494,7 +492,7 @@ func TestCatalogHandler_GetProducts_InvalidPriceFilter(t *testing.T) {
 
 			handler := NewCatalogHandler(mockService)
 
-			req := httptest.NewRequest(http.MethodGet, "/catalog?price_limit="+tt.priceValue, nil)
+			req := httptest.NewRequest(http.MethodGet, "/catalog?price_less_than="+tt.priceValue, nil)
 			w := httptest.NewRecorder()
 
 			handler.ListProducts(w, req)
@@ -513,5 +511,126 @@ func TestCatalogHandler_GetProducts_InvalidPriceFilter(t *testing.T) {
 				t.Errorf("expected error '%s', got '%s'", tt.expectedError, response["error"])
 			}
 		})
+	}
+}
+
+func TestCatalogHandler_GetProduct_Success(t *testing.T) {
+	mockProduct := &models.Product{
+		ID:    1,
+		Code:  "PROD001",
+		Price: decimal.NewFromFloat(100.00),
+		Category: models.Category{
+			ID:   1,
+			Code: "CLOTHING",
+			Name: "Clothing",
+		},
+		Variants: []models.Variant{
+			{
+				ID:        1,
+				ProductID: 1,
+				Name:      "Small",
+				SKU:       "PROD001-S",
+				Price:     decimal.NewFromFloat(100.00),
+			},
+			{
+				ID:        2,
+				ProductID: 1,
+				Name:      "Large",
+				SKU:       "PROD001-L",
+				Price:     decimal.NewFromFloat(120.00),
+			},
+		},
+	}
+
+	mockService := &MockProductService{
+		GetProductByCodeFunc: func(code string) (*models.Product, error) {
+			if code != "PROD001" {
+				t.Errorf("expected code 'PROD001', got '%s'", code)
+			}
+			return mockProduct, nil
+		},
+	}
+
+	handler := NewCatalogHandler(mockService)
+
+	req := httptest.NewRequest(http.MethodGet, "/catalog/PROD001", nil)
+	req.SetPathValue("code", "PROD001")
+	w := httptest.NewRecorder()
+
+	handler.GetProduct(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("expected status %d, got %d", http.StatusOK, w.Code)
+	}
+
+	var response models.Product
+	if err := json.NewDecoder(w.Body).Decode(&response); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+
+	if response.Code != "PROD001" {
+		t.Errorf("expected product code 'PROD001', got '%s'", response.Code)
+	}
+
+	if response.Category.Code != "CLOTHING" {
+		t.Errorf("expected category code 'CLOTHING', got '%s'", response.Category.Code)
+	}
+
+	if len(response.Variants) != 2 {
+		t.Errorf("expected 2 variants, got %d", len(response.Variants))
+	}
+}
+
+func TestCatalogHandler_GetProduct_NotFound(t *testing.T) {
+	mockService := &MockProductService{
+		GetProductByCodeFunc: func(code string) (*models.Product, error) {
+			return nil, errors.New("record not found")
+		},
+	}
+
+	handler := NewCatalogHandler(mockService)
+
+	req := httptest.NewRequest(http.MethodGet, "/catalog/INVALID", nil)
+	req.SetPathValue("code", "INVALID")
+	w := httptest.NewRecorder()
+
+	handler.GetProduct(w, req)
+
+	if w.Code != http.StatusNotFound {
+		t.Errorf("expected status %d, got %d", http.StatusNotFound, w.Code)
+	}
+}
+
+func TestCatalogHandler_GetProduct_MissingCode(t *testing.T) {
+	mockService := &MockProductService{}
+	handler := NewCatalogHandler(mockService)
+
+	req := httptest.NewRequest(http.MethodGet, "/catalog/", nil)
+	w := httptest.NewRecorder()
+
+	handler.GetProduct(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("expected status %d, got %d", http.StatusBadRequest, w.Code)
+	}
+}
+
+func TestCatalogHandler_GetProduct_ServiceError(t *testing.T) {
+	mockService := &MockProductService{
+		GetProductByCodeFunc: func(code string) (*models.Product, error) {
+			return nil, errors.New("database error")
+		},
+	}
+
+	handler := NewCatalogHandler(mockService)
+
+	req := httptest.NewRequest(http.MethodGet, "/catalog/PROD001", nil)
+	req.SetPathValue("code", "PROD001")
+	w := httptest.NewRecorder()
+
+	handler.GetProduct(w, req)
+
+	if w.Code != http.StatusInternalServerError {
+		t.Errorf("expected status %d, got %d", http.StatusInternalServerError, w.Code)
 	}
 }
