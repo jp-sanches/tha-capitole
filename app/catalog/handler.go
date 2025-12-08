@@ -1,56 +1,27 @@
 package catalog
 
 import (
-	"encoding/json"
 	"net/http"
 
-	"github.com/mytheresa/go-hiring-challenge/models"
+	"github.com/mytheresa/go-hiring-challenge/app/api"
 )
 
-type Response struct {
-	Products []Product `json:"products"`
-}
-
-type Product struct {
-	Code  string  `json:"code"`
-	Price float64 `json:"price"`
-}
-
 type CatalogHandler struct {
-	repo *models.ProductsRepository
+	productService ProductService
 }
 
-func NewCatalogHandler(r *models.ProductsRepository) *CatalogHandler {
+func NewCatalogHandler(productService ProductService) *CatalogHandler {
 	return &CatalogHandler{
-		repo: r,
+		productService: productService,
 	}
 }
 
-func (h *CatalogHandler) HandleGet(w http.ResponseWriter, r *http.Request) {
-	res, err := h.repo.GetAllProducts()
+func (h *CatalogHandler) ListProducts(w http.ResponseWriter, r *http.Request) {
+	products, err := h.productService.ListProducts()
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		api.ErrorResponse(w, http.StatusInternalServerError, "Failed to fetch products")
 		return
 	}
 
-	// Map response
-	products := make([]Product, len(res))
-	for i, p := range res {
-		products[i] = Product{
-			Code:  p.Code,
-			Price: p.Price.InexactFloat64(),
-		}
-	}
-
-	// Return the products as a JSON response
-	w.Header().Set("Content-Type", "application/json")
-
-	response := Response{
-		Products: products,
-	}
-
-	if err := json.NewEncoder(w).Encode(response); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
+	api.OKResponse(w, products)
 }
