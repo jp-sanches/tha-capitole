@@ -1,27 +1,48 @@
 package catalog
 
 import (
-	"net/http"
+    "net/http"
 
-	"github.com/mytheresa/go-hiring-challenge/app/api"
+    "github.com/mytheresa/go-hiring-challenge/app/api"
+    "github.com/mytheresa/go-hiring-challenge/models"
 )
 
 type CatalogHandler struct {
-	productService ProductService
+    service ProductService
 }
 
-func NewCatalogHandler(productService ProductService) *CatalogHandler {
-	return &CatalogHandler{
-		productService: productService,
-	}
+func NewCatalogHandler(service ProductService) *CatalogHandler {
+    return &CatalogHandler{
+        service: service,
+    }
+}
+
+type ListProductsResponse struct {
+    Products []models.Product `json:"products"`
+    Total    int64            `json:"total"`
+    Offset   int              `json:"offset"`
+    Limit    int              `json:"limit"`
 }
 
 func (h *CatalogHandler) ListProducts(w http.ResponseWriter, r *http.Request) {
-	products, err := h.productService.ListProducts()
-	if err != nil {
-		api.ErrorResponse(w, http.StatusInternalServerError, "Failed to fetch products")
-		return
-	}
+    pagination, err := api.ParsePaginationParams(r)
+    if err != nil {
+        api.ErrorResponse(w, http.StatusBadRequest, err.Error())
+        return
+    }
 
-	api.OKResponse(w, products)
+    products, total, err := h.service.ListProducts(pagination.Offset, pagination.Limit)
+    if err != nil {
+        api.ErrorResponse(w, http.StatusInternalServerError, err.Error())
+        return
+    }
+
+    response := ListProductsResponse{
+        Products: products,
+        Total:    total,
+        Offset:   pagination.Offset,
+        Limit:    pagination.Limit,
+    }
+
+    api.OKResponse(w, response)
 }

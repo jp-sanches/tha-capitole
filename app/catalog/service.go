@@ -5,13 +5,13 @@ import (
 )
 
 type ProductService interface {
-	ListProducts() ([]models.Product, error)
+	ListProducts(offset, limit int) ([]models.Product, int64, error)
 }
 
 type ProductRepository interface {
-	ListProducts() ([]models.Product, error)
+	ListProducts(offset, limit int) ([]models.Product, error)
+	CountProducts() (int64, error)
 }
-
 type productService struct {
 	repo ProductRepository
 }
@@ -22,6 +22,16 @@ func NewProductService(repo ProductRepository) ProductService {
 	}
 }
 
-func (s *productService) ListProducts() ([]models.Product, error) {
-	return s.repo.ListProducts()
+func (s *productService) ListProducts(offset, limit int) ([]models.Product, int64, error) {
+	products, err := s.repo.ListProducts(offset, limit)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	total, err := s.repo.CountProducts()
+	if err != nil {
+		return nil, 0, err
+	}
+
+	return products, total, nil
 }
