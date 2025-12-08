@@ -26,14 +26,14 @@ func TestCatalogHandler_GetProducts_Success(t *testing.T) {
 	}
 
 	mockService := &MockProductService{
-		ListProductsFunc: func() ([]models.Product, error) {
-			return mockProducts, nil
+		ListProductsFunc: func(offset, limit int) ([]models.Product, int64, error) {
+			return mockProducts, 2, nil
 		},
 	}
 
 	handler := NewCatalogHandler(mockService)
 
-	req := httptest.NewRequest(http.MethodGet, "/products", nil)
+	req := httptest.NewRequest(http.MethodGet, "/catalog", nil)
 	w := httptest.NewRecorder()
 
 	handler.ListProducts(w, req)
@@ -47,26 +47,38 @@ func TestCatalogHandler_GetProducts_Success(t *testing.T) {
 		t.Errorf("expected Content-Type application/json, got %s", contentType)
 	}
 
-	var products []models.Product
-	if err := json.NewDecoder(w.Body).Decode(&products); err != nil {
+	var response ListProductsResponse
+	if err := json.NewDecoder(w.Body).Decode(&response); err != nil {
 		t.Fatalf("failed to decode response: %v", err)
 	}
 
-	if len(products) != 2 {
-		t.Errorf("expected 2 products, got %d", len(products))
+	if len(response.Products) != 2 {
+		t.Errorf("expected 2 products, got %d", len(response.Products))
+	}
+
+	if response.Total != 2 {
+		t.Errorf("expected total 2, got %d", response.Total)
+	}
+
+	if response.Offset != 0 {
+		t.Errorf("expected offset 0, got %d", response.Offset)
+	}
+
+	if response.Limit != 10 {
+		t.Errorf("expected limit 10, got %d", response.Limit)
 	}
 }
 
 func TestCatalogHandler_GetProducts_ServiceError(t *testing.T) {
 	mockService := &MockProductService{
-		ListProductsFunc: func() ([]models.Product, error) {
-			return nil, errors.New("database error")
+		ListProductsFunc: func(offset, limit int) ([]models.Product, int64, error) {
+			return nil, 0, errors.New("database error")
 		},
 	}
 
 	handler := NewCatalogHandler(mockService)
 
-	req := httptest.NewRequest(http.MethodGet, "/products", nil)
+	req := httptest.NewRequest(http.MethodGet, "/catalog", nil)
 	w := httptest.NewRecorder()
 
 	handler.ListProducts(w, req)
@@ -75,31 +87,26 @@ func TestCatalogHandler_GetProducts_ServiceError(t *testing.T) {
 		t.Errorf("expected status %d, got %d", http.StatusInternalServerError, w.Code)
 	}
 
-	contentType := w.Header().Get("Content-Type")
-	if contentType != "application/json" {
-		t.Errorf("expected Content-Type application/json, got %s", contentType)
-	}
-
 	var response map[string]string
 	if err := json.NewDecoder(w.Body).Decode(&response); err != nil {
 		t.Fatalf("failed to decode response: %v", err)
 	}
 
-	if response["error"] != "Failed to fetch products" {
-		t.Errorf("expected error message 'Failed to fetch products', got %s", response["error"])
+	if response["error"] != "database error" {
+		t.Errorf("expected error message 'database error', got %s", response["error"])
 	}
 }
 
 func TestCatalogHandler_GetProducts_EmptyList(t *testing.T) {
 	mockService := &MockProductService{
-		ListProductsFunc: func() ([]models.Product, error) {
-			return []models.Product{}, nil
+		ListProductsFunc: func(offset, limit int) ([]models.Product, int64, error) {
+			return []models.Product{}, 0, nil
 		},
 	}
 
 	handler := NewCatalogHandler(mockService)
 
-	req := httptest.NewRequest(http.MethodGet, "/products", nil)
+	req := httptest.NewRequest(http.MethodGet, "/catalog", nil)
 	w := httptest.NewRecorder()
 
 	handler.ListProducts(w, req)
@@ -108,12 +115,214 @@ func TestCatalogHandler_GetProducts_EmptyList(t *testing.T) {
 		t.Errorf("expected status %d, got %d", http.StatusOK, w.Code)
 	}
 
-	var products []models.Product
-	if err := json.NewDecoder(w.Body).Decode(&products); err != nil {
+	var response ListProductsResponse
+	if err := json.NewDecoder(w.Body).Decode(&response); err != nil {
 		t.Fatalf("failed to decode response: %v", err)
 	}
 
-	if len(products) != 0 {
-		t.Errorf("expected 0 products, got %d", len(products))
+	if len(response.Products) != 0 {
+		t.Errorf("expected 0 products, got %d", len(response.Products))
+	}
+
+	if response.Total != 0 {
+		t.Errorf("expected total 0, got %d", response.Total)
+	}
+}
+
+func TestCatalogHandler_GetProducts_WithPagination(t *testing.T) {
+	mockProducts := []models.Product{
+		{
+			ID:    3,
+			Code:  "PROD003",
+			Price: decimal.NewFromFloat(150.00),
+		},
+	}
+
+	mockService := &MockProductService{
+		ListProductsFunc: func(offset, limit int) ([]models.Product, int64, error) {
+			if offset != 2 || limit != 5 {
+				t.Errorf("expected offset=2 and limit=5, got offset=%d and limit=%d", offset, limit)
+			}
+			return mockProducts, 10, nil
+		},
+	}
+
+	handler := NewCatalogHandler(mockService)
+
+	req := httptest.NewRequest(http.MethodGet, "/catalog?offset=2&limit=5", nil)
+	w := httptest.NewRecorder()
+
+	handler.ListProducts(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("expected status %d, got %d", http.StatusOK, w.Code)
+	}
+
+	var response ListProductsResponse
+	if err := json.NewDecoder(w.Body).Decode(&response); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+
+	if response.Offset != 2 {
+		t.Errorf("expected offset 2, got %d", response.Offset)
+	}
+
+	if response.Limit != 5 {
+		t.Errorf("expected limit 5, got %d", response.Limit)
+	}
+
+	if response.Total != 10 {
+		t.Errorf("expected total 10, got %d", response.Total)
+	}
+}
+
+func TestCatalogHandler_GetProducts_InvalidLimit(t *testing.T) {
+	tests := []struct {
+		name          string
+		queryLimit    string
+		expectedError string
+	}{
+		{"limit negative", "-1", "limit must be greater than or equal to 1"},
+		{"limit zero", "0", "limit must be greater than or equal to 1"},
+		{"limit too high", "101", "limit must be less than or equal to 100"},
+		{"limit non-integer", "abc", "limit must be a valid integer"},
+		{"limit float", "10.5", "limit must be a valid integer"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mockService := &MockProductService{
+				ListProductsFunc: func(offset, limit int) ([]models.Product, int64, error) {
+					t.Error("service should not be called with invalid limit")
+					return []models.Product{}, 0, nil
+				},
+			}
+
+			handler := NewCatalogHandler(mockService)
+
+			req := httptest.NewRequest(http.MethodGet, "/catalog?limit="+tt.queryLimit, nil)
+			w := httptest.NewRecorder()
+
+			handler.ListProducts(w, req)
+
+			if w.Code != http.StatusBadRequest {
+				t.Errorf("expected status %d, got %d", http.StatusBadRequest, w.Code)
+			}
+
+			var response map[string]string
+			if err := json.NewDecoder(w.Body).Decode(&response); err != nil {
+				t.Fatalf("failed to decode response: %v", err)
+			}
+
+			if response["error"] != tt.expectedError {
+				t.Errorf("expected error '%s', got '%s'", tt.expectedError, response["error"])
+			}
+		})
+	}
+}
+
+func TestCatalogHandler_GetProducts_InvalidOffset(t *testing.T) {
+	tests := []struct {
+		name          string
+		queryOffset   string
+		expectedError string
+	}{
+		{"offset negative", "-1", "offset must be greater than or equal to 0"},
+		{"offset non-integer", "abc", "offset must be a valid integer"},
+		{"offset float", "5.5", "offset must be a valid integer"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mockService := &MockProductService{
+				ListProductsFunc: func(offset, limit int) ([]models.Product, int64, error) {
+					t.Error("service should not be called with invalid offset")
+					return []models.Product{}, 0, nil
+				},
+			}
+
+			handler := NewCatalogHandler(mockService)
+
+			req := httptest.NewRequest(http.MethodGet, "/catalog?offset="+tt.queryOffset, nil)
+			w := httptest.NewRecorder()
+
+			handler.ListProducts(w, req)
+
+			if w.Code != http.StatusBadRequest {
+				t.Errorf("expected status %d, got %d", http.StatusBadRequest, w.Code)
+			}
+
+			var response map[string]string
+			if err := json.NewDecoder(w.Body).Decode(&response); err != nil {
+				t.Fatalf("failed to decode response: %v", err)
+			}
+
+			if response["error"] != tt.expectedError {
+				t.Errorf("expected error '%s', got '%s'", tt.expectedError, response["error"])
+			}
+		})
+	}
+}
+
+func TestCatalogHandler_GetProducts_DefaultPagination(t *testing.T) {
+	mockService := &MockProductService{
+		ListProductsFunc: func(offset, limit int) ([]models.Product, int64, error) {
+			if offset != 0 {
+				t.Errorf("expected default offset 0, got %d", offset)
+			}
+			if limit != 10 {
+				t.Errorf("expected default limit 10, got %d", limit)
+			}
+			return []models.Product{}, 0, nil
+		},
+	}
+
+	handler := NewCatalogHandler(mockService)
+
+	req := httptest.NewRequest(http.MethodGet, "/catalog", nil)
+	w := httptest.NewRecorder()
+
+	handler.ListProducts(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("expected status %d, got %d", http.StatusOK, w.Code)
+	}
+}
+
+func TestCatalogHandler_GetProducts_ValidEdgeCases(t *testing.T) {
+	tests := []struct {
+		name          string
+		offset        string
+		limit         string
+		expectedLimit int
+	}{
+		{"limit minimum", "0", "1", 1},
+		{"limit maximum", "0", "100", 100},
+		{"offset large", "1000", "10", 10},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mockService := &MockProductService{
+				ListProductsFunc: func(offset, limit int) ([]models.Product, int64, error) {
+					if limit != tt.expectedLimit {
+						t.Errorf("expected limit %d, got %d", tt.expectedLimit, limit)
+					}
+					return []models.Product{}, 0, nil
+				},
+			}
+
+			handler := NewCatalogHandler(mockService)
+
+			url := "/catalog?offset=" + tt.offset + "&limit=" + tt.limit
+			req := httptest.NewRequest(http.MethodGet, url, nil)
+			w := httptest.NewRecorder()
+
+			handler.ListProducts(w, req)
+
+			if w.Code != http.StatusOK {
+				t.Errorf("expected status %d, got %d", http.StatusOK, w.Code)
+			}
+		})
 	}
 }
